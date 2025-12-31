@@ -31,8 +31,8 @@ const ball = {
   x: canvas.width / 2,
   y: canvas.height / 2,
   radius: 15,
-  dx: 4,
-  dy: 3,
+  dx: 0,
+  dy: 0,
   image: new Image(),
   friction: 0.98
 };
@@ -50,24 +50,38 @@ const leftGoal = {
   x: 0,
   y: canvas.height / 2 - goalHeight / 2,
   width: goalWidth,
-  height: goalHeight
+  height: goalHeight,
+  centerX: goalWidth / 2,
+  centerY: canvas.height / 2
 };
 
 const rightGoal = {
   x: canvas.width - goalWidth,
   y: canvas.height / 2 - goalHeight / 2,
   width: goalWidth,
-  height: goalHeight
+  height: goalHeight,
+  centerX: canvas.width - goalWidth / 2,
+  centerY: canvas.height / 2
 };
 
 // Scores
 let scorePlayer = 0;
 let scoreOpponent = 0;
 
+// Shoot mode
+let shootMode = false;
+
 // Controls
 const keys = {};
-document.addEventListener("keydown", e => keys[e.key] = true);
-document.addEventListener("keyup", e => keys[e.key] = false);
+
+document.addEventListener("keydown", e => {
+  keys[e.key] = true;
+  if (e.key === " ") shootMode = true;
+});
+
+document.addEventListener("keyup", e => {
+  keys[e.key] = false;
+});
 
 // ---------------- UPDATE ----------------
 function update() {
@@ -81,122 +95,95 @@ function update() {
   player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
   player.y = Math.max(0, Math.min(canvas.height - player.height, player.y));
 
- // ---------- OPPONENT AI WITH ATTACK ----------
+  // -------- OPPONENT AI --------
+  const opponentHasBall = collision(ball, opponent);
+  const ballOnOpponentSide = ball.x > canvas.width / 2;
 
-const opponentHasBall = collision(ball, opponent);
-const ballOnOpponentSide = ball.x > canvas.width / 2;
+  const defendX = canvas.width - 180;
+  const goalCenterY = rightGoal.centerY;
 
-// Target positions
-const defendX = canvas.width - 180;
-const attackX = canvas.width / 2 + 60;
-const goalCenterY = rightGoal.y + rightGoal.height / 2;
+  if (opponentHasBall) {
+    opponent.x -= opponent.speed;
 
-// If opponent HAS the ball → ATTACK
-if (opponentHasBall) {
-  const dx = attackX - opponent.x;
-  const dy = ball.y - opponent.y;
-  const dist = Math.hypot(dx, dy);
+    if (opponent.x < canvas.width / 2 + 80) {
+      ball.dx = -6;
+      ball.dy = 0;
+    }
+  } 
+  else if (ballOnOpponentSide) {
+    const dx = ball.x - opponent.x;
+    const dy = ball.y - opponent.y;
+    const dist = Math.hypot(dx, dy) || 1;
 
-  if (dist > 1) {
+    opponent.x += (dx / dist) * opponent.speed;
+    opponent.y += (dy / dist) * opponent.speed;
+  } 
+  else {
+    const dx = defendX - opponent.x;
+    const dy = goalCenterY - opponent.y;
+    const dist = Math.hypot(dx, dy) || 1;
+
     opponent.x += (dx / dist) * opponent.speed;
     opponent.y += (dy / dist) * opponent.speed;
   }
-
-  // Shoot when close enough
-  if (opponent.x < canvas.width / 2 + 80) {
-    ball.dx = -6;
-    ball.dy = (Math.random() - 0.5) * 4;
-  }
-}
-
-// If ball is on opponent side → PRESS
-else if (ballOnOpponentSide) {
-  const dx = ball.x - opponent.x;
-  const dy = ball.y - opponent.y;
-  const dist = Math.hypot(dx, dy);
-
-  if (dist > 1) {
-    opponent.x += (dx / dist) * opponent.speed;
-    opponent.y += (dy / dist) * opponent.speed;
-  }
-}
-
-// Otherwise → DEFEND
-else {
-  const dx = defendX - opponent.x;
-  const dy = goalCenterY - opponent.y;
-  const dist = Math.hypot(dx, dy);
-
-  if (dist > 1) {
-    opponent.x += (dx / dist) * opponent.speed;
-    opponent.y += (dy / dist) * opponent.speed;
-  }
-}
 
   // Opponent bounds
   opponent.x = Math.max(0, Math.min(canvas.width - opponent.width, opponent.x));
   opponent.y = Math.max(0, Math.min(canvas.height - opponent.height, opponent.y));
 
-  // Ball movement
+  // -------- BALL MOVEMENT --------
   ball.x += ball.dx;
   ball.y += ball.dy;
 
   ball.dx *= ball.friction;
   ball.dy *= ball.friction;
 
-  // ---- WALL COLLISIONS ----
-
-  // Top
-  if (ball.y - ball.radius <= 0) {
-    ball.y = ball.radius;
+  // Top & bottom walls
+  if (ball.y - ball.radius <= 0 || ball.y + ball.radius >= canvas.height) {
     ball.dy = -ball.dy;
   }
 
-  // Bottom
-  if (ball.y + ball.radius >= canvas.height) {
-    ball.y = canvas.height - ball.radius;
-    ball.dy = -ball.dy;
-  }
-
-  // Left (goal check)
+  // Left goal / wall
   if (ball.x - ball.radius <= 0) {
-    if (
-      ball.y >= leftGoal.y &&
-      ball.y <= leftGoal.y + leftGoal.height
-    ) {
+    if (ball.y >= leftGoal.y && ball.y <= leftGoal.y + leftGoal.height) {
       scoreOpponent++;
       resetBall();
       return;
-    } else {
-      ball.x = ball.radius;
-      ball.dx = -ball.dx;
     }
+    ball.dx = -ball.dx;
   }
 
-  // Right (goal check)
+  // Right goal / wall
   if (ball.x + ball.radius >= canvas.width) {
-    if (
-      ball.y >= rightGoal.y &&
-      ball.y <= rightGoal.y + rightGoal.height
-    ) {
+    if (ball.y >= rightGoal.y && ball.y <= rightGoal.y + rightGoal.height) {
       scorePlayer++;
       resetBall();
       return;
+    }
+    ball.dx = -ball.dx;
+  }
+
+  // -------- PLAYER COLLISION --------
+  if (collision(ball, player)) {
+    if (shootMode) {
+      const dx = rightGoal.centerX - ball.x;
+      const dy = rightGoal.centerY - ball.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const power = 15;
+
+      ball.dx = (dx / dist) * power;
+      ball.dy = (dy / dist) * power;
+
+      shootMode = false;
     } else {
-      ball.x = canvas.width - ball.radius;
-      ball.dx = -ball.dx;
+      ball.dx = (ball.x - (player.x + player.width / 2)) * 0.1;
+      ball.dy = (ball.y - (player.y + player.height / 2)) * 0.1;
     }
   }
 
-  // ---- PLAYER COLLISIONS ----
-
-  if (collision(ball, player)) {
-    ball.dx = 5;
-    ball.dy = (ball.y - (player.y + player.height / 2)) * 0.2;
-  }
-
+  // Opponent collision
   if (collision(ball, opponent)) {
-    ball.dx = -5;
+    ball.dx = (ball.x - (opponent.x + opponent.width / 2)) * 0.2;
     ball.dy = (ball.y - (opponent.y + opponent.height / 2)) * 0.2;
   }
 }
@@ -205,20 +192,20 @@ else {
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Field
   ctx.fillStyle = "#4CAF50";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Goals
   ctx.fillStyle = "gray";
   ctx.fillRect(leftGoal.x, leftGoal.y, leftGoal.width, leftGoal.height);
   ctx.fillRect(rightGoal.x, rightGoal.y, rightGoal.width, rightGoal.height);
 
-  // Players
   ctx.drawImage(player.image, player.x, player.y, player.width, player.height);
+  // Shoot mode indicator
+if (shootMode) {
+  drawShootIndicator();
+}
   ctx.drawImage(opponent.image, opponent.x, opponent.y, opponent.width, opponent.height);
 
-  // Ball
   ctx.drawImage(
     ball.image,
     ball.x - ball.radius,
@@ -227,7 +214,6 @@ function draw() {
     ball.radius * 2
   );
 
-  // Score
   ctx.fillStyle = "black";
   ctx.font = "24px Arial";
   ctx.fillText(`Player: ${scorePlayer}`, 30, 30);
@@ -235,12 +221,12 @@ function draw() {
 }
 
 // ---------------- COLLISION ----------------
-function collision(ball, player) {
+function collision(ball, p) {
   return (
-    ball.x + ball.radius > player.x &&
-    ball.x - ball.radius < player.x + player.width &&
-    ball.y + ball.radius > player.y &&
-    ball.y - ball.radius < player.y + player.height
+    ball.x + ball.radius > p.x &&
+    ball.x - ball.radius < p.x + p.width &&
+    ball.y + ball.radius > p.y &&
+    ball.y - ball.radius < p.y + p.height
   );
 }
 
@@ -248,8 +234,23 @@ function collision(ball, player) {
 function resetBall() {
   ball.x = canvas.width / 2;
   ball.y = canvas.height / 2;
-  ball.dx = Math.random() > 0.5 ? 4 : -4;
-  ball.dy = (Math.random() - 0.5) * 6;
+  ball.dx = 0;
+  ball.dy = 0;
+}
+
+function drawShootIndicator() {
+  ctx.beginPath();
+  ctx.arc(
+    player.x + player.width / 2,
+    player.y + player.height / 2,
+    28,                 // radius of ring
+    0,
+    Math.PI * 2
+  );
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.closePath();
 }
 
 // ---------------- GAME LOOP ----------------
