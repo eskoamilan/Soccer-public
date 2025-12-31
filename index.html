@@ -1,23 +1,20 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <title>Simple Soccer Game</title>
+  <meta charset="UTF-8">
+  <title>Soccer Game</title>
   <style>
-    body {
-      margin: 0;
-      overflow: hidden;
-    }
     canvas {
-      background: #2ecc71;
+      border: 2px solid black;
       display: block;
+      margin: 20px auto;
+      background-color: #4CAF50; /* optional field color */
     }
   </style>
 </head>
 <body>
+  <canvas id="gameCanvas" width="800" height="400"></canvas>
 
-<canvas id="game" width="800" height="500"></canvas>
-
-<script src="game.js"></script>
-
+  <script src="game.js"></script>
 </body>
 </html>
